@@ -3,6 +3,7 @@ class TeamMember {
   final int adminId;
   final String name;
   final String phone;
+  final String? whatsapp;
   final String postName;
   final int sortOrder;
   final String? imagePath;
@@ -15,6 +16,7 @@ class TeamMember {
     required this.adminId,
     required this.name,
     required this.phone,
+    this.whatsapp,
     required this.postName,
     required this.sortOrder,
     this.imagePath,
@@ -29,6 +31,7 @@ class TeamMember {
       adminId: json['admin_id'] ?? 0,
       name: json['name'] ?? '',
       phone: json['phone']?.toString() ?? '',
+      whatsapp: json['whatsapp']?.toString() ?? json['whatsapp_number']?.toString(),
       postName: json['post_name'] ?? '',
       sortOrder: json['sort_order'] ?? 0,
       imagePath: json['image_path_url'] ?? json['image_path'],
@@ -44,6 +47,7 @@ class TeamMember {
       'admin_id': adminId,
       'name': name,
       'phone': phone,
+      'whatsapp': whatsapp,
       'post_name': postName,
       'sort_order': sortOrder,
       'image_path': imagePath,

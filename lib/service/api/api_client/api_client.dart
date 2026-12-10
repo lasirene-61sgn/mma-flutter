@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart' as getx;
 import 'package:http_parser/http_parser.dart';
 
 import 'package:mime/mime.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../route/route_name.dart';
+import '../local_storage/shared_preference.dart';
 import '../../toaster.dart';
 
 
@@ -17,6 +20,35 @@ class ApiClient {
   final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
 
   static const bool isDevPrint = true;
+
+  static bool _isLoggingOut = false;
+
+  /// Handles 401 Unauthorized: Clears local cache/session and redirects to Login Screen
+  static Future<void> handleUnauthorized() async {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+
+    try {
+      // 1. Clear SharedPreferences / Local storage
+      await SharedPreferencesHelper().init();
+      await SharedPreferencesHelper().clear();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      Toaster.showError("You have been logged out because this account was signed in on another device.");
+
+      // 2. Navigate to Login screen and clear navigation stack
+      getx.Get.offAllNamed(RouteName.login);
+    } catch (e) {
+      debugPrint("Error handling 401 auto logout: $e");
+    } finally {
+      // Allow future logout calls after navigation completes
+      Future.delayed(const Duration(seconds: 2), () {
+        _isLoggingOut = false;
+      });
+    }
+  }
 
   ApiClient() {
     _dio = Dio(
@@ -43,6 +75,9 @@ class ApiClient {
           return handler.next(options);
         },
         onError: (error, handler) {
+          if (error.response?.statusCode == 401) {
+            handleUnauthorized();
+          }
           return handler.next(error);
         },
       ),
@@ -363,6 +398,7 @@ class ApiClient {
     }
 
     if (status == 401) {
+      handleUnauthorized();
       return {
         "status": 2,
         "message": "Unauthenticated. Please login again.",
@@ -393,6 +429,14 @@ class ApiClient {
         return {
           "status": 0,
           "message": "Poor internet connection or server timeout.",
+        };
+      }
+
+      if (response?.statusCode == 401) {
+        handleUnauthorized();
+        return {
+          "status": 2,
+          "message": "Unauthenticated. Please login again.",
         };
       }
 

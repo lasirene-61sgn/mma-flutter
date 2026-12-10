@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:mmp_official/main.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:mmp_official/service/toaster.dart';
+import 'package:mmp_official/service/app_launcher.dart';
 import '../model/member_model.dart';
 import '../riverpod/member_notifier.dart';
 
@@ -178,6 +178,11 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
   }
 
   Widget _buildMemberCard(Member member) {
+    final effectiveWhatsapp = (member.whatsapp != null && member.whatsapp!.trim().isNotEmpty)
+        ? member.whatsapp!.trim()
+        : member.mobile.trim();
+    final effectivePhone = member.mobile.trim();
+
     return InkWell(
       onTap: () => _showMemberDetailsDialog(member),
       borderRadius: BorderRadius.circular(12),
@@ -259,34 +264,47 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                 ],
               ),
             ),
-            // Column(
-            //   crossAxisAlignment: CrossAxisAlignment.end,
-            //   children: [
-            //     Container(
-            //       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            //       decoration: BoxDecoration(
-            //         color: MMPApp.maroon.withValues(alpha: 0.1),
-            //         borderRadius: BorderRadius.circular(8),
-            //       ),
-            //       child: Text(
-            //         'Since ${member.createdAt.year}',
-            //         style: const TextStyle(
-            //           fontSize: 11,
-            //           color: MMPApp.maroon,
-            //           fontWeight: FontWeight.w600,
-            //         ),
-            //       ),
-            //     ),
-            //     const SizedBox(height: 8),
-            //     Icon(
-            //       Icons.arrow_forward_ios,
-            //       color: Colors.grey[400],
-            //       size: 16,
-            //     ),
-            //   ],
-            // ),
+            const SizedBox(width: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (effectiveWhatsapp.isNotEmpty) ...[
+                  _buildQuickActionIcon(
+                    icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Color(0xFF25D366), size: 18),
+                    color: const Color(0xFF25D366),
+                    onTap: () => AppLauncher.launchWhatsApp(effectiveWhatsapp),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (effectivePhone.isNotEmpty)
+                  _buildQuickActionIcon(
+                    icon: const Icon(Icons.call, color: Colors.green, size: 18),
+                    color: Colors.green,
+                    onTap: () => AppLauncher.launchCall(effectivePhone),
+                  ),
+              ],
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionIcon({
+    required Widget icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          shape: BoxShape.circle,
+        ),
+        child: icon,
       ),
     );
   }
@@ -585,80 +603,82 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
                   ),
                 ),
                 // Action Buttons
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, -5),
+                Builder(
+                  builder: (context) {
+                    final effectiveWhatsapp = (member.whatsapp != null && member.whatsapp!.trim().isNotEmpty)
+                        ? member.whatsapp!.trim()
+                        : member.mobile.trim();
+                    final effectivePhone = member.mobile.trim();
+
+                    return Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.05),
+                            blurRadius: 10,
+                            offset: const Offset(0, -5),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            if (member.mobile.isNotEmpty) {
-                              final Uri url = Uri.parse('tel:${member.mobile}');
-                              if (await canLaunchUrl(url)) {
-                                await launchUrl(url);
-                              } else {
-                                if (context.mounted) {
-                                  Toaster.showError('Could not launch phone dialer');
-                                }
-                              }
-                            } else {
-                              if (context.mounted) {
-                                Toaster.showError('No phone number available');
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.phone, color: MMPApp.maroon),
-                          label: const Text('Call'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: MMPApp.maroon,
-                            side: const BorderSide(color: MMPApp.maroon),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                      child: Row(
+                        children: [
+                          // WhatsApp Button
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => AppLauncher.launchWhatsApp(effectiveWhatsapp),
+                              icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white, size: 18),
+                              label: const Text('WhatsApp'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF25D366),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          // Call Button
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => AppLauncher.launchCall(effectivePhone),
+                              icon: const Icon(Icons.call, color: MMPApp.maroon, size: 18),
+                              label: const Text('Call'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: MMPApp.maroon,
+                                side: const BorderSide(color: MMPApp.maroon),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          // Message Button
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => AppLauncher.launchSms(effectivePhone),
+                              icon: const Icon(Icons.message, color: Colors.blue, size: 18),
+                              label: const Text('Message'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.blue,
+                                side: const BorderSide(color: Colors.blue),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      // const SizedBox(width: 12),
-                      // Expanded(
-                      //   child: ElevatedButton.icon(
-                      //     onPressed: () {
-                      //       Navigator.pop(context);
-                      //       ScaffoldMessenger.of(context).showSnackBar(
-                      //         SnackBar(
-                      //           content: Text('Opening email to ${member.email}...'),
-                      //           backgroundColor: MMPApp.maroon,
-                      //           behavior: SnackBarBehavior.floating,
-                      //           shape: RoundedRectangleBorder(
-                      //             borderRadius: BorderRadius.circular(10),
-                      //           ),
-                      //         ),
-                      //       );
-                      //     },
-                      //     icon: const Icon(Icons.email, color: Colors.white),
-                      //     label: const Text('Email'),
-                      //     style: ElevatedButton.styleFrom(
-                      //       backgroundColor: MMPApp.maroon,
-                      //       foregroundColor: Colors.white,
-                      //       padding: const EdgeInsets.symmetric(vertical: 12),
-                      //       shape: RoundedRectangleBorder(
-                      //         borderRadius: BorderRadius.circular(12),
-                      //       ),
-                      //     ),
-                      //   ),
-                      // ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ),

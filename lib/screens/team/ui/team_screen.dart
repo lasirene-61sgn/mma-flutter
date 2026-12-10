@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '../../../main.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:mmp_official/service/toaster.dart';
+import 'package:mmp_official/service/app_launcher.dart';
 import '../notifier/team_notifier.dart';
 
 class TeamScreen extends ConsumerStatefulWidget {
@@ -87,6 +87,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                           position: member.postName,
                           description: 'Member of MMP Team',
                           phone: member.phone,
+                          whatsapp: member.whatsapp,
                           email: '',
                           isPresident: isPresident,
                           imagePath: member.imagePath,
@@ -106,14 +107,21 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     required String description,
     required String email,
     required String phone,
+    String? whatsapp,
     bool isPresident = false,
     String? imagePath,
   }) {
+    final effectiveWhatsapp = (whatsapp != null && whatsapp.trim().isNotEmpty)
+        ? whatsapp.trim()
+        : phone.trim();
+    final effectivePhone = phone.trim();
+
     return InkWell(
       onTap: () => _showMemberDetailsDialog(
         name: name,
         position: position,
         phone: phone,
+        whatsapp: whatsapp,
         description: description,
         isLeader: true,
         imagePath: imagePath,
@@ -193,16 +201,24 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                 ],
               ),
             ),
-            Column(
+            const SizedBox(width: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (isPresident)
-                  const Icon(Icons.verified, color: MMPApp.gold, size: 28),
-                const SizedBox(height: 8),
-                Icon(
-                  Icons.arrow_forward_ios,
-                  size: 16,
-                  color: isPresident ? Colors.white54 : Colors.grey[400],
-                ),
+                if (effectiveWhatsapp.isNotEmpty) ...[
+                  _buildQuickActionIcon(
+                    icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Color(0xFF25D366), size: 16),
+                    bgColor: isPresident ? Colors.white.withValues(alpha: 0.2) : const Color(0xFF25D366).withValues(alpha: 0.1),
+                    onTap: () => AppLauncher.launchWhatsApp(effectiveWhatsapp),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (effectivePhone.isNotEmpty)
+                  _buildQuickActionIcon(
+                    icon: Icon(Icons.call, color: isPresident ? Colors.white : Colors.green, size: 16),
+                    bgColor: isPresident ? Colors.white.withValues(alpha: 0.2) : Colors.green.withValues(alpha: 0.1),
+                    onTap: () => AppLauncher.launchCall(effectivePhone),
+                  ),
               ],
             ),
           ],
@@ -211,17 +227,39 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     );
   }
 
-
+  Widget _buildQuickActionIcon({
+    required Widget icon,
+    required Color bgColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: bgColor,
+          shape: BoxShape.circle,
+        ),
+        child: icon,
+      ),
+    );
+  }
 
   void _showMemberDetailsDialog({
     required String name,
     required String phone,
+    String? whatsapp,
     String? position,
     String? city,
     String? description,
     bool isLeader = false,
     String? imagePath,
   }) {
+    final effectiveWhatsapp = (whatsapp != null && whatsapp.trim().isNotEmpty)
+        ? whatsapp.trim()
+        : phone.trim();
+    final effectivePhone = phone.trim();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -342,7 +380,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
             ),
             // Action Buttons
             Container(
-              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
                 boxShadow: [
@@ -353,39 +390,66 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        if (phone.isNotEmpty) {
-                          final Uri url = Uri.parse('tel:$phone');
-                          if (await canLaunchUrl(url)) {
-                            await launchUrl(url);
-                          } else {
-                            if (context.mounted) {
-                              Toaster.showError('Could not launch phone dialer');
-                            }
-                          }
-                        } else {
-                          if (context.mounted) {
-                            Toaster.showError('No phone number available');
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.phone, color: MMPApp.maroon),
-                      label: const Text('Call'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: MMPApp.maroon,
-                        side: const BorderSide(color: MMPApp.maroon),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      // WhatsApp Button
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => AppLauncher.launchWhatsApp(effectiveWhatsapp),
+                          icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white, size: 18),
+                          label: const Text('WhatsApp'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF25D366),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      // Call Button
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => AppLauncher.launchCall(effectivePhone),
+                          icon: const Icon(Icons.call, color: MMPApp.maroon, size: 18),
+                          label: const Text('Call'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: MMPApp.maroon,
+                            side: const BorderSide(color: MMPApp.maroon),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      // Message Button
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => AppLauncher.launchSms(effectivePhone),
+                          icon: const Icon(Icons.message, color: Colors.blue, size: 18),
+                          label: const Text('Message'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.blue,
+                            side: const BorderSide(color: Colors.blue),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ],

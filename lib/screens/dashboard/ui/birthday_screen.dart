@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'package:mmp_official/main.dart';
+import 'package:mmp_official/service/app_launcher.dart';
 import 'package:mmp_official/screens/dashboard/model/dashboard_model.dart';
 import 'package:mmp_official/screens/dashboard/notifier/dashboard_notifier.dart';
 
@@ -163,6 +163,12 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
   }
 
   void _showMemberDetails(BuildContext context, BirthdayModel member) {
+    final isToday = member.isToday || (member.dateOfBirth != null && _isToday(member.dateOfBirth!));
+    final effectiveWhatsapp = (member.whatsapp != null && member.whatsapp!.trim().isNotEmpty)
+        ? member.whatsapp!.trim()
+        : member.mobile.trim();
+    final birthdayWishMessage = 'Happy Birthday Shri ${member.name} ji! 🎂🎉';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -214,20 +220,62 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (member.mobile.isNotEmpty || (member.email != null && member.email!.isNotEmpty))
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        if (member.mobile.isNotEmpty)
-                          _buildActionButton(const Icon(Icons.call, color: Colors.green), Colors.green, () => launchUrl(Uri.parse('tel:${member.mobile}'))),
-                        if (member.mobile.isNotEmpty)
-                          _buildActionButton(const Icon(Icons.message, color: Colors.blue), Colors.blue, () => launchUrl(Uri.parse('sms:${member.mobile}'))),
-                        if (member.whatsapp != null && member.whatsapp!.isNotEmpty)
-                          _buildActionButton(const FaIcon(FontAwesomeIcons.whatsapp, color: Color(0xFF25D366)), const Color(0xFF25D366), () => launchUrl(Uri.parse('https://wa.me/${member.whatsapp}'))),
-                        if (member.email != null && member.email!.isNotEmpty)
-                          _buildActionButton(const Icon(Icons.email, color: Colors.red), Colors.red, () => launchUrl(Uri.parse('mailto:${member.email}'))),
-                      ],
+                  if (isToday && effectiveWhatsapp.isNotEmpty) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => AppLauncher.launchWhatsApp(
+                          effectiveWhatsapp,
+                          message: birthdayWishMessage,
+                        ),
+                        icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white, size: 20),
+                        label: const Text(
+                          'Wish on WhatsApp',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
                     ),
+                    const SizedBox(height: 16),
+                  ],
+                  Builder(
+                    builder: (context) {
+                      final effectivePhone = member.mobile.trim();
+
+                      if (effectivePhone.isEmpty && effectiveWhatsapp.isEmpty && (member.email == null || member.email!.isEmpty)) {
+                        return const SizedBox.shrink();
+                      }
+
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          if (effectivePhone.isNotEmpty)
+                            _buildActionButton(const Icon(Icons.call, color: Colors.green), Colors.green, () => AppLauncher.launchCall(effectivePhone)),
+                          if (effectivePhone.isNotEmpty)
+                            _buildActionButton(const Icon(Icons.message, color: Colors.blue), Colors.blue, () => AppLauncher.launchSms(effectivePhone)),
+                          if (effectiveWhatsapp.isNotEmpty)
+                            _buildActionButton(
+                              const FaIcon(FontAwesomeIcons.whatsapp, color: Color(0xFF25D366)),
+                              const Color(0xFF25D366),
+                              () => AppLauncher.launchWhatsApp(
+                                effectiveWhatsapp,
+                                message: isToday ? birthdayWishMessage : null,
+                              ),
+                            ),
+                          if (member.email != null && member.email!.isNotEmpty)
+                            _buildActionButton(const Icon(Icons.email, color: Colors.red), Colors.red, () => AppLauncher.launchEmail(member.email!)),
+                        ],
+                      );
+                    },
+                  ),
                   const SizedBox(height: 24),
                   
                   // Details Info
@@ -359,39 +407,78 @@ class _BirthdayScreenState extends ConsumerState<BirthdayScreen> {
           ],
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: isToday ? MMPApp.maroon.withOpacity(0.2) : Colors.grey.withOpacity(0.1),
-              child: Icon(Icons.person, color: isToday ? MMPApp.maroon : Colors.grey),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    member.name, 
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold, 
-                      fontSize: 16,
-                      color: isToday ? Colors.black : Colors.grey.shade700,
-                    )
+            if (isToday) ...[
+              const Text(
+                'TODAY',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.green,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: isToday ? MMPApp.maroon.withOpacity(0.2) : Colors.grey.withOpacity(0.1),
+                  child: Icon(Icons.person, color: isToday ? MMPApp.maroon : Colors.grey),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        member.name, 
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold, 
+                          fontSize: 16,
+                          color: isToday ? Colors.black : Colors.grey.shade700,
+                        )
+                      ),
+                      const SizedBox(height: 4),
+                      if (member.dateOfBirth != null)
+                        Text(DateFormat('dd MMM').format(member.dateOfBirth!), style: const TextStyle(color: Colors.grey)),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  if (member.dateOfBirth != null)
-                    Text(DateFormat('dd MMM').format(member.dateOfBirth!), style: const TextStyle(color: Colors.grey)),
-                ],
-              ),
+                ),
+                if (isToday)
+                  InkWell(
+                    onTap: () {
+                      final effectiveWhatsapp = (member.whatsapp != null && member.whatsapp!.trim().isNotEmpty)
+                          ? member.whatsapp!.trim()
+                          : member.mobile.trim();
+                      final birthdayWishMessage = 'Happy Birthday Shri ${member.name} ji! 🎂🎉';
+                      AppLauncher.launchWhatsApp(effectiveWhatsapp, message: birthdayWishMessage);
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF25D366),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white, size: 14),
+                          SizedBox(width: 4),
+                          Text(
+                            'Wish',
+                            style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            if (isToday)
-              const Chip(
-                label: Text("TODAY", style: TextStyle(fontSize: 10, color: Colors.green, fontWeight: FontWeight.bold)),
-                backgroundColor: Color(0xFFE8F5E9),
-                padding: EdgeInsets.zero,
-                side: BorderSide.none,
-              ),
           ],
         ),
       ),
