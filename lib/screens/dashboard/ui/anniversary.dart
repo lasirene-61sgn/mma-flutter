@@ -7,6 +7,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'package:mmp_official/screens/dashboard/model/dashboard_model.dart';
 import 'package:mmp_official/screens/dashboard/notifier/dashboard_notifier.dart';
+import 'package:mmp_official/screens/dashboard/ui/wish_bottom_sheet.dart';
 
 class AnniversaryScreen extends ConsumerStatefulWidget {
   const AnniversaryScreen({super.key});
@@ -224,9 +225,12 @@ class _AnniversaryScreenState extends ConsumerState<AnniversaryScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: () => AppLauncher.launchWhatsApp(
-                          effectiveWhatsapp,
-                          message: anniversaryWishMessage,
+                        onPressed: () => WishBottomSheet.show(
+                          context,
+                          name: member.name,
+                          phone: member.mobile,
+                          whatsapp: member.whatsapp,
+                          type: WishType.anniversary,
                         ),
                         icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white, size: 20),
                         label: const Text(
@@ -450,13 +454,13 @@ class _AnniversaryScreenState extends ConsumerState<AnniversaryScreen> {
                 ),
                 if (isToday)
                   InkWell(
-                    onTap: () {
-                      final effectiveWhatsapp = (member.whatsapp != null && member.whatsapp!.trim().isNotEmpty)
-                          ? member.whatsapp!.trim()
-                          : member.mobile.trim();
-                      final anniversaryWishMessage = 'Happy Anniversary Shri ${member.name} ji! 💐🎉';
-                      AppLauncher.launchWhatsApp(effectiveWhatsapp, message: anniversaryWishMessage);
-                    },
+                    onTap: () => WishBottomSheet.show(
+                      context,
+                      name: member.name,
+                      phone: member.mobile,
+                      whatsapp: member.whatsapp,
+                      type: WishType.anniversary,
+                    ),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

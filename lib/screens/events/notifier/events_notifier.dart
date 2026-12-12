@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mmp_official/service/api/api_client/api_client.dart';
+import 'package:mmp_official/service/toaster.dart';
 
 import '../model/event_model.dart';
 
@@ -62,13 +63,15 @@ class EventsNotifier extends Notifier<EventsState> {
     );
 
     try {
-      final response = await ApiClient().get(endpoint: 'api/customer/event');
+      final response = await ApiClient().get(endpoint: 'api/customer/event-programmes');
 
       if (response["status"] == 1) {
         debugPrint("RAW RESPONSE: $response");
 
-        final dynamic upcomingRaw = response['data']?['data']?['upcoming_events'];
-        final dynamic pastRaw = response['data']?['data']?['past_events'];
+        final dynamic upcomingRaw = response['data']?['data']?['upcoming_programmes'] ??
+            response['data']?['data']?['upcoming_events'];
+        final dynamic pastRaw = response['data']?['data']?['past_programmes'] ??
+            response['data']?['data']?['past_events'];
 
         List<Event> upcoming = [];
         List<Event> past = [];
@@ -115,15 +118,19 @@ class EventsNotifier extends Notifier<EventsState> {
 
     try {
       final response = await ApiClient().post(
-        endpoint: 'api/customer/event/$memberId/rsvp',
+        endpoint: 'api/customer/event-programmes/$memberId/respond',
         body: payload,
       );
 
       if (response != null && response['status'] == 1) {
+        final msg = response['data']?['message']?.toString() ?? 'Event registration saved successfully.';
+        Toaster.showSuccess(msg);
         await loadEvents();
         state = state.copyWith(isSaving: false, error: null);
       } else {
-        throw Exception(response['message'] ?? 'Update failed');
+        final err = response['message']?.toString() ?? 'Update failed';
+        Toaster.showError(err);
+        throw Exception(err);
       }
     } catch (e) {
       debugPrint("UPDATE EVENT ERROR: $e");
@@ -133,6 +140,38 @@ class EventsNotifier extends Notifier<EventsState> {
       );
     } finally {
       state = state.copyWith(isSaving: false);
+    }
+  }
+
+  Future<bool> cancelEventProgramme(int id, String notes) async {
+    state = state.copyWith(isSaving: true, error: null);
+    try {
+      final response = await ApiClient().post(
+        endpoint: 'api/customer/event-programmes/$id/cancel',
+        body: {'notes': notes},
+      );
+      if (response != null && response['status'] == 1) {
+        final msg = response['data']?['message']?.toString() ?? 'Event registration cancelled.';
+        Toaster.showSuccess(msg);
+        await loadEvents();
+        state = state.copyWith(isSaving: false);
+        return true;
+      } else {
+        final err = response?['message']?.toString() ?? 'Failed to cancel';
+        Toaster.showError(err);
+        state = state.copyWith(
+          isSaving: false,
+          error: err,
+        );
+        return false;
+      }
+    } catch (e) {
+      debugPrint("CANCEL EVENT PROGRAMME ERROR: $e");
+      state = state.copyWith(
+        isSaving: false,
+        error: 'Failed to cancel event programme',
+      );
+      return false;
     }
   }
 }

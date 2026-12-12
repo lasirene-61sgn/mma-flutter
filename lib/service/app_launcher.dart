@@ -24,15 +24,21 @@ class AppLauncher {
     }
   }
 
-  /// Launches SMS app
-  static Future<void> launchSms(String phone) async {
+  /// Launches SMS app with optional pre-filled message body
+  static Future<void> launchSms(String phone, {String? message}) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
     if (cleanPhone.isEmpty) {
       Toaster.showError('No phone number available');
       return;
     }
 
-    final Uri smsUri = Uri(scheme: 'sms', path: cleanPhone);
+    final Uri smsUri = Uri(
+      scheme: 'sms',
+      path: cleanPhone,
+      queryParameters: (message != null && message.isNotEmpty)
+          ? {'body': message}
+          : null,
+    );
     try {
       if (await canLaunchUrl(smsUri)) {
         await launchUrl(smsUri);

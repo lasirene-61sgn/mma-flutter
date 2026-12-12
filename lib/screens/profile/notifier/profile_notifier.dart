@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mmp_official/service/api/api_client/api_client.dart';
+import 'package:mmp_official/service/permissions/user_permissions.dart';
 import 'package:mmp_official/screens/profile/model/profile_model.dart';
 import 'package:mmp_official/service/toaster.dart';
 import 'package:mmp_official/service/api/local_storage/shared_preference.dart';
@@ -77,7 +78,11 @@ class ProfileNotifier extends Notifier<ProfileState> {
       final response = await ApiClient().get(endpoint: 'api/customer/profile');
 
       if (response['status'] == 1 && response['data']?['data'] != null) {
-        final profile = Profile.fromJson(response['data']?['data']);
+        final rawData = response['data']?['data'];
+        final profile = Profile.fromJson(rawData);
+        if (rawData is Map<String, dynamic> && rawData['permissions'] is Map<String, dynamic>) {
+          await UserPermissions.saveFromJson(rawData['permissions'] as Map<String, dynamic>);
+        }
 
         state = state.copyWith(
           isLoading: false,

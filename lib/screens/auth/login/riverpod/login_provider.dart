@@ -5,6 +5,7 @@ import 'package:mmp_official/screens/auth/set_password_screen.dart';
 
 import 'package:mmp_official/service/api/api_client/api_client.dart';
 import 'package:mmp_official/service/api/local_storage/shared_preference.dart';
+import 'package:mmp_official/service/permissions/user_permissions.dart';
 import 'package:mmp_official/service/route/route_name.dart';
 import 'package:mmp_official/service/toaster.dart';
 
@@ -78,6 +79,10 @@ class LoginNotifier extends StateNotifier<LoginState> {
         await SharedPreferencesHelper().init();
         await SharedPreferencesHelper().setBool("isLoggedIn", true);
         await SharedPreferencesHelper().setString("token", userData.token);
+        final permsJson = response["data"]?["permissions"] ?? response["data"]?["data"]?["permissions"];
+        if (permsJson is Map<String, dynamic>) {
+          await UserPermissions.saveFromJson(permsJson);
+        }
         print(" hello:${userData.token}");
         if (userData.token.isNotEmpty) {
           Get.offAllNamed(RouteName.dashboard);
@@ -123,6 +128,10 @@ class LoginNotifier extends StateNotifier<LoginState> {
         await SharedPreferencesHelper().init();
         await SharedPreferencesHelper().setBool("isLoggedIn", true);
         await SharedPreferencesHelper().setString("token", userData.token);
+        final permsJson = response["data"]?["permissions"] ?? response["data"]?["data"]?["permissions"];
+        if (permsJson is Map<String, dynamic>) {
+          await UserPermissions.saveFromJson(permsJson);
+        }
         print(" hello:${userData.token}");
         if (isFirstTime == true && firstVerify == true) {
           print("Yes here");
@@ -176,6 +185,10 @@ class LoginNotifier extends StateNotifier<LoginState> {
         await SharedPreferencesHelper().init();
         await SharedPreferencesHelper().setBool("isLoggedIn", true);
         await SharedPreferencesHelper().setString("token", userData.token);
+        final permsJson = response["data"]?["permissions"] ?? response["data"]?["data"]?["permissions"];
+        if (permsJson is Map<String, dynamic>) {
+          await UserPermissions.saveFromJson(permsJson);
+        }
         print(" hello:${userData.token}");
         if (isPasswordReset == true) {
           Get.to(() => OTPVerificationScreen(mobile: mobile.toString(), isPasswordReset: true));
@@ -218,6 +231,7 @@ class LoginNotifier extends StateNotifier<LoginState> {
 
       await SharedPreferencesHelper().init();
       await SharedPreferencesHelper().clear();
+      await UserPermissions.clear();
 
       Get.offAllNamed(RouteName.login);
 

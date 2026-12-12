@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mmp_official/screens/dashboard/notifier/dashboard_notifier.dart';
+import 'package:mmp_official/screens/dashboard/ui/celebration_dialog.dart';
 import 'widgets/notification_bottom_sheet.dart';
 import '../../../main.dart';
 import '../../events/ui/events_screen.dart';
@@ -23,6 +24,27 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class DashboardScreenState extends ConsumerState<DashboardScreen> {
   int _selectedIndex = 0;
+  bool _isDialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final notifier = ref.read(dashboardNotifierProvider.notifier);
+      final currentState = ref.read(dashboardNotifierProvider);
+      if (currentState.birthdayData.isNotEmpty) {
+        notifier.checkAndShowBirthdayToast();
+      } else {
+        notifier.loadBirthdays();
+      }
+
+      if (currentState.anniversaryData.isNotEmpty) {
+        notifier.checkAndShowAnniversaryToast();
+      } else {
+        notifier.loadAnniversaries();
+      }
+    });
+  }
 
   void navigateToTab(int index) {
     setState(() => _selectedIndex = index);
@@ -44,8 +66,42 @@ class DashboardScreenState extends ConsumerState<DashboardScreen> {
     'Members',
   ];
 
+  void _tryOpenCelebrationDialog(DashboardState state) {
+    if (_isDialogOpen) return;
+    if (!state.birthdayChecked || !state.anniversaryChecked) return;
+
+    final hasBirthdays = state.showBirthdayToast && state.todayBirthdays.isNotEmpty;
+    final hasAnniversaries = state.showAnniversaryToast && state.todayAnniversaries.isNotEmpty;
+    if (!hasBirthdays && !hasAnniversaries) return;
+
+    _isDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      CelebrationDialog.show(
+        context,
+        birthdays: hasBirthdays ? state.todayBirthdays : const [],
+        anniversaries: hasAnniversaries ? state.todayAnniversaries : const [],
+        onClose: () {
+          _isDialogOpen = false;
+          ref.read(dashboardNotifierProvider.notifier).markCelebrationDialogViewed();
+        },
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<DashboardState>(dashboardNotifierProvider, (previous, next) {
+      if (next.birthdayData.isNotEmpty && (previous?.birthdayData.isEmpty ?? true)) {
+        ref.read(dashboardNotifierProvider.notifier).checkAndShowBirthdayToast();
+      }
+      if (next.anniversaryData.isNotEmpty && (previous?.anniversaryData.isEmpty ?? true)) {
+        ref.read(dashboardNotifierProvider.notifier).checkAndShowAnniversaryToast();
+      }
+
+      _tryOpenCelebrationDialog(next);
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: Row(

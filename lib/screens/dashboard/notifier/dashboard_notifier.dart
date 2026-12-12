@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import 'package:mmp_official/screens/dashboard/model/banner_model.dart';
 import 'package:mmp_official/screens/dashboard/model/dashboard_model.dart';
 import 'package:mmp_official/screens/dashboard/model/dashboard_counters_model.dart';
 import 'package:mmp_official/screens/dashboard/model/notifiction_model.dart';
 import 'package:mmp_official/service/api/api_client/api_client.dart';
+import 'package:mmp_official/service/api/local_storage/shared_preference.dart';
 
 class DashboardState {
   final bool isLoading;
@@ -23,6 +25,14 @@ class DashboardState {
   final DonateModel? donate;
   final SocialLinksModel? socialLinks;
   final DashboardCountersModel? dashboardCounters;
+  final bool showBirthdayToast;
+  final List<BirthdayModel> todayBirthdays;
+  final bool showAnniversaryToast;
+  final List<BirthdayModel> todayAnniversaries;
+  final bool birthdayChecked;
+  final bool anniversaryChecked;
+  final List<String> birthdayTemplates;
+  final List<String> anniversaryTemplates;
 
   const DashboardState({
     this.isLoading = false,
@@ -39,6 +49,14 @@ class DashboardState {
     this.donate,
     this.socialLinks,
     this.dashboardCounters,
+    this.showBirthdayToast = false,
+    this.todayBirthdays = const [],
+    this.showAnniversaryToast = false,
+    this.todayAnniversaries = const [],
+    this.birthdayChecked = false,
+    this.anniversaryChecked = false,
+    this.birthdayTemplates = const [],
+    this.anniversaryTemplates = const [],
   });
 
   DashboardState copyWith({
@@ -56,6 +74,14 @@ class DashboardState {
     DonateModel? donate,
     SocialLinksModel? socialLinks,
     DashboardCountersModel? dashboardCounters,
+    bool? showBirthdayToast,
+    List<BirthdayModel>? todayBirthdays,
+    bool? showAnniversaryToast,
+    List<BirthdayModel>? todayAnniversaries,
+    bool? birthdayChecked,
+    bool? anniversaryChecked,
+    List<String>? birthdayTemplates,
+    List<String>? anniversaryTemplates,
   }) {
     return DashboardState(
       isLoading: isLoading ?? this.isLoading,
@@ -72,14 +98,193 @@ class DashboardState {
       banners: banners ?? this.banners,
       socialLinks: socialLinks ?? this.socialLinks,
       dashboardCounters: dashboardCounters ?? this.dashboardCounters,
+      showBirthdayToast: showBirthdayToast ?? this.showBirthdayToast,
+      todayBirthdays: todayBirthdays ?? this.todayBirthdays,
+      showAnniversaryToast: showAnniversaryToast ?? this.showAnniversaryToast,
+      todayAnniversaries: todayAnniversaries ?? this.todayAnniversaries,
+      birthdayChecked: birthdayChecked ?? this.birthdayChecked,
+      anniversaryChecked: anniversaryChecked ?? this.anniversaryChecked,
+      birthdayTemplates: birthdayTemplates ?? this.birthdayTemplates,
+      anniversaryTemplates: anniversaryTemplates ?? this.anniversaryTemplates,
     );
   }
 }
 
 class DashboardNotifier extends Notifier<DashboardState> {
+  bool _checkedBirthdayToday = false;
+  bool _checkedAnniversaryToday = false;
+
   @override
   DashboardState build() {
     return const DashboardState();
+  }
+
+  Future<void> checkAndShowBirthdayToast() async {
+    if (_checkedBirthdayToday || state.birthdayData.isEmpty) return;
+    _checkedBirthdayToday = true;
+
+    final now = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final prefs = SharedPreferencesHelper();
+    await prefs.init();
+    final viewedRaw = prefs.getString('viewed_birthday_ids_$todayStr') ?? '';
+    final viewedIds = viewedRaw.isEmpty ? <String>{} : viewedRaw.split(',').toSet();
+
+    final todayList = <BirthdayModel>[];
+    final seenIds = <int>{};
+    for (final dateMap in state.birthdayData.values) {
+      for (final list in dateMap.values) {
+        for (final member in list) {
+          final isToday = member.isToday ||
+              (member.dateOfBirth != null &&
+                  member.dateOfBirth!.day == now.day &&
+                  member.dateOfBirth!.month == now.month);
+          if (isToday && seenIds.add(member.id) && !viewedIds.contains(member.id.toString())) {
+            todayList.add(member);
+          }
+        }
+      }
+    }
+
+    if (todayList.isNotEmpty) {
+      state = state.copyWith(
+        todayBirthdays: todayList,
+        showBirthdayToast: true,
+        birthdayChecked: true,
+      );
+    } else {
+      state = state.copyWith(birthdayChecked: true);
+    }
+  }
+
+  void dismissBirthdayToast() {
+    state = state.copyWith(showBirthdayToast: false);
+  }
+
+  Future<void> checkAndShowAnniversaryToast() async {
+    if (_checkedAnniversaryToday || state.anniversaryData.isEmpty) return;
+    _checkedAnniversaryToday = true;
+
+    final now = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final prefs = SharedPreferencesHelper();
+    await prefs.init();
+    final viewedRaw = prefs.getString('viewed_anniversary_ids_$todayStr') ?? '';
+    final viewedIds = viewedRaw.isEmpty ? <String>{} : viewedRaw.split(',').toSet();
+
+    final todayList = <BirthdayModel>[];
+    final seenIds = <int>{};
+    for (final dateMap in state.anniversaryData.values) {
+      for (final list in dateMap.values) {
+        for (final member in list) {
+          final isToday = member.isToday ||
+              (member.anniversaryDate != null &&
+                  member.anniversaryDate!.day == now.day &&
+                  member.anniversaryDate!.month == now.month);
+          if (isToday && seenIds.add(member.id) && !viewedIds.contains(member.id.toString())) {
+            todayList.add(member);
+          }
+        }
+      }
+    }
+
+    if (todayList.isNotEmpty) {
+      state = state.copyWith(
+        todayAnniversaries: todayList,
+        showAnniversaryToast: true,
+        anniversaryChecked: true,
+      );
+    } else {
+      state = state.copyWith(anniversaryChecked: true);
+    }
+  }
+
+  void dismissAnniversaryToast() {
+    state = state.copyWith(showAnniversaryToast: false);
+  }
+
+  Future<void> loadGreetingTemplates() async {
+    try {
+      final response = await ApiClient().get(endpoint: 'api/customer/greeting-templates');
+      if (response['status'] == 1) {
+        final dynamic raw = response['data']?['data'] ?? response['data'];
+        final List<String> birthdays = [];
+        final List<String> anniversaries = [];
+
+        if (raw is Map<String, dynamic>) {
+          if (raw['templates'] is List) {
+            for (final item in raw['templates'] as List) {
+              if (item is Map) {
+                final type = (item['type'] ?? item['category'] ?? '').toString().toLowerCase();
+                final msg = (item['message'] ?? item['template'] ?? item['text'] ?? '').toString();
+                if (msg.isEmpty) continue;
+                if (type.contains('anniversary')) {
+                  anniversaries.add(msg);
+                } else {
+                  birthdays.add(msg);
+                }
+              }
+            }
+          } else {
+            final bRaw = raw['birthday'] ?? raw['birthdays'];
+            final aRaw = raw['anniversary'] ?? raw['anniversaries'];
+            if (bRaw is List) {
+              for (final item in bRaw) {
+                final msg = item is Map ? (item['message'] ?? item['template'] ?? item['text'] ?? '').toString() : item.toString();
+                if (msg.isNotEmpty) birthdays.add(msg);
+              }
+            }
+            if (aRaw is List) {
+              for (final item in aRaw) {
+                final msg = item is Map ? (item['message'] ?? item['template'] ?? item['text'] ?? '').toString() : item.toString();
+                if (msg.isNotEmpty) anniversaries.add(msg);
+              }
+            }
+          }
+        } else if (raw is List) {
+          for (final item in raw) {
+            if (item is Map) {
+              final type = (item['type'] ?? item['category'] ?? '').toString().toLowerCase();
+              final msg = (item['message'] ?? item['template'] ?? item['text'] ?? '').toString();
+              if (msg.isEmpty) continue;
+              if (type.contains('anniversary')) {
+                anniversaries.add(msg);
+              } else {
+                birthdays.add(msg);
+              }
+            }
+          }
+        }
+
+        state = state.copyWith(
+          birthdayTemplates: birthdays,
+          anniversaryTemplates: anniversaries,
+        );
+      }
+    } catch (e) {
+      debugPrint("GREETING TEMPLATES LOAD ERROR: $e");
+    }
+  }
+
+  Future<void> markCelebrationDialogViewed() async {
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final prefs = SharedPreferencesHelper();
+    await prefs.init();
+
+    final bKey = 'viewed_birthday_ids_$todayStr';
+    final existingB = (prefs.getString(bKey) ?? '').split(',').where((e) => e.isNotEmpty).toSet();
+    existingB.addAll(state.todayBirthdays.map((e) => e.id.toString()));
+    await prefs.setString(bKey, existingB.join(','));
+
+    final aKey = 'viewed_anniversary_ids_$todayStr';
+    final existingA = (prefs.getString(aKey) ?? '').split(',').where((e) => e.isNotEmpty).toSet();
+    existingA.addAll(state.todayAnniversaries.map((e) => e.id.toString()));
+    await prefs.setString(aKey, existingA.join(','));
+
+    state = state.copyWith(
+      showBirthdayToast: false,
+      showAnniversaryToast: false,
+    );
   }
 
   Future<void> loadDonate() async {

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:mmp_official/main.dart';
+import 'package:mmp_official/screens/profile/notifier/profile_notifier.dart';
+import 'package:mmp_official/service/permissions/user_permissions.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../notifier/events_notifier.dart';
@@ -22,6 +25,14 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
     _tabController = TabController(length: 2, vsync: this);
     Future.microtask(() {
       ref.read(eventsNotifierProvider.notifier).loadEvents();
+      final profileNotifier = ref.read(profileNotifierProvider.notifier);
+      final profileState = ref.read(profileNotifierProvider);
+      if (profileState.profile == null) {
+        profileNotifier.loadProfile();
+      }
+      if (profileState.familyMember == null || profileState.familyMember!.isEmpty) {
+        profileNotifier.loadMember();
+      }
     });
   }
 
@@ -221,7 +232,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
           event: event,
           date: dateStr,
           color: MMPApp.orange,
-          isRegistrationOpen: event.status.toLowerCase() == 'active',
+          isRegistrationOpen: event.canShowActionButtons,
         );
       },
     );
@@ -338,88 +349,34 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
           const SizedBox(height: 14),
           Row(
             children: [
-              if (event.srcfStatus.isEmpty) ...[
-                if (isPastEvent)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.history, color: Colors.grey[700], size: 14),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Event Ended',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[700],
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (isRegistrationOpen)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check_circle, color: Colors.green, size: 14),
-                        SizedBox(width: 4),
-                        Text(
-                          'Registration Open',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.green,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.schedule, color: Colors.orange, size: 14),
-                        SizedBox(width: 4),
-                        Text(
-                          'Coming Soon',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.orange,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
+              // if (isPastEvent)
+               if (event.srcfStatus.isNotEmpty) Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-              ],
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.history, color: Colors.grey[700], size: 14),
+                      const SizedBox(width: 4),
+                      Text(
+                        event.srcfStatus,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const Spacer(),
-              if (event.srcfStatus.isNotEmpty) ...[
+              if (event.registrationStage != null && event.registrationStage!.isNotEmpty) ...[
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
@@ -428,7 +385,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
                     border: Border.all(color: Colors.grey.shade400, width: 0.5),
                   ),
                   child: Text(
-                    '${event.srcfStatus[0].toUpperCase()}${event.srcfStatus.substring(1).toLowerCase()}',
+                    event.registrationStage!,
                     style: const TextStyle(
                       color: Colors.black87,
                       fontWeight: FontWeight.bold,
@@ -439,29 +396,88 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
               ],
             ],
           ),
-          if (event.srcfStatus.isEmpty && !isPastEvent) ...[
+          // Programme Details (Venue, Time, Food, Transport, Last Confirm Date)
+          if (event.venue != null && event.venue!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _buildCardInfoRow(Icons.location_on_outlined, 'Venue', event.venue!),
+          ],
+          if (event.arrivalAt != null || event.departureAt != null) ...[
+            const SizedBox(height: 6),
+            _buildCardInfoRow(
+              Icons.access_time,
+              'Timing',
+              [
+                if (event.arrivalAt != null) DateFormat('hh:mm a').format(event.arrivalAt!.toLocal()),
+                if (event.departureAt != null) DateFormat('hh:mm a').format(event.departureAt!.toLocal()),
+              ].join(' - '),
+            ),
+          ],
+          if (event.foodArrangements != null) ...[
+            Builder(
+              builder: (context) {
+                final meals = (event.foodArrangements?['included_meals'] as List?)
+                        ?.map((e) => e.toString())
+                        .toList() ??
+                    [];
+                final jain = event.foodArrangements?['jain_food_available'] == true;
+                final preSunset = event.foodArrangements?['pre_sunset_meal_available'] == true;
+                if (meals.isEmpty && !jain && !preSunset) return const SizedBox.shrink();
+                final parts = <String>[
+                  if (meals.isNotEmpty) meals.join(', '),
+                  if (jain) 'Jain Food',
+                  if (preSunset) 'Pre-Sunset Meal',
+                ];
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: _buildCardInfoRow(Icons.restaurant_outlined, 'Food', parts.join(' • ')),
+                );
+              },
+            ),
+          ],
+          if (event.transportArrangements?['mode_label'] != null &&
+              event.transportArrangements!['mode_label'].toString().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildCardInfoRow(
+              Icons.directions_bus_outlined,
+              'Transport',
+              event.transportArrangements!['mode_label'].toString(),
+            ),
+          ],
+          if (event.lastConfirmationDate != null) ...[
+            const SizedBox(height: 6),
+            _buildCardInfoRow(
+              Icons.event_available_outlined,
+              'Confirm By',
+              DateFormat('dd MMM yyyy').format(event.lastConfirmationDate!),
+            ),
+          ],
+          if (event.coordinator?['name'] != null &&
+              event.coordinator!['name'].toString().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildCardInfoRow(
+              Icons.person_outline,
+              'Coordinator',
+              '${event.coordinator!['name']}${event.coordinator?['contact'] != null ? ' (${event.coordinator!['contact']})' : ''}',
+            ),
+          ],
+          if (!isPastEvent &&
+              event.canShowActionButtons &&
+              UserPermissions.current.canRegisterEvents &&
+              !UserPermissions.current.isFamilyViewer) ...[
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 _buildRSVPButton(
-                  label: 'Accept',
-                  icon: Icons.check_circle_outline,
+                  label: event.srcfStatus.isEmpty ? 'Accept' : 'Update',
+                  icon: event.srcfStatus.isEmpty
+                      ? Icons.check_circle_outline
+                      : Icons.edit_outlined,
                   color: Colors.green,
                   onPressed: () => _showRSVPDialog(
-                    eventId: event.id.toString(),
+                    event: event,
                     status: 'accepted',
                     themeColor: Colors.green,
-                  ),
-                ),
-                _buildRSVPButton(
-                  label: 'Maybe',
-                  icon: Icons.help_outline,
-                  color: Colors.orange,
-                  onPressed: () => _showRSVPDialog(
-                    eventId: event.id.toString(),
-                    status: 'maybe',
-                    themeColor: Colors.orange,
                   ),
                 ),
                 _buildRSVPButton(
@@ -469,12 +485,38 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
                   icon: Icons.cancel_outlined,
                   color: Colors.red,
                   onPressed: () => _showRSVPDialog(
-                    eventId: event.id.toString(),
+                    event: event,
                     status: 'declined',
                     themeColor: Colors.red,
                   ),
                 ),
               ],
+            ),
+          ] else if (event.srcfStatus.isEmpty && !isPastEvent && !event.canShowActionButtons) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.event_busy, size: 16, color: Colors.deepOrange),
+                  SizedBox(width: 8),
+                  Text(
+                    'Registration has ended',
+                    style: TextStyle(
+                      color: Colors.deepOrange,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -483,91 +525,446 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
   }
 
   Future<void> _showRSVPDialog({
-    required String eventId,
+    required Event event,
     required String status,
     required Color themeColor,
   }) async {
-    String note = "";
-    int adultsCount = 1;
-    int childrenCount = 0;
-    final state = ref.watch(eventsNotifierProvider);
+    final eventId = event.id.toString();
+    final food = event.foodArrangements ?? {};
+    final avail = event.availableOptions ?? {};
+    final showBreakfast = (avail['breakfast'] ?? food['breakfast']) == true;
+    final showLunch = (avail['lunch'] ?? food['lunch']) == true;
+    final showSnacks = (avail['snacks'] ?? food['snacks']) == true;
+    final showDinner = (avail['dinner'] ?? food['dinner']) == true;
+    final showJain = (avail['jain_food'] ?? food['jain_food_available']) == true;
+    final showPreSunset =
+        (avail['pre_sunset_meal'] ?? food['pre_sunset_meal_available']) == true;
 
+    final rawTransportOptions =
+        (avail['transport_choices'] as List?) ??
+            (event.transportArrangements?['options'] as List?) ??
+            [];
+    final transportOptions = rawTransportOptions
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final transportMode =
+        (event.transportArrangements?['mode'] ?? 'both').toString().toLowerCase();
+    final showTransport =
+        (transportMode != 'none' && transportMode.isNotEmpty) ||
+            transportOptions.isNotEmpty;
+    final defaultTransportPref = transportOptions.isNotEmpty
+        ? (transportOptions.first['mode'] ?? 'mmlp').toString()
+        : (transportMode == 'self' ? 'self' : 'mmlp');
+    final defaultTransportKey = transportOptions.isNotEmpty
+        ? (transportOptions.first['key'] ?? defaultTransportPref).toString()
+        : defaultTransportPref;
+
+    final isPaid = event.payment?['is_paid'] == true &&
+        UserPermissions.current.canMakePayments;
+
+    final profileState = ref.read(profileNotifierProvider);
+    final profile = profileState.profile;
+    final familyMembers = profileState.familyMember ?? [];
+
+    final List<Map<String, dynamic>> attendees = [];
+    if (profile != null) {
+      attendees.add({
+        'id': profile.id,
+        'is_self': true,
+        'name': profile.name,
+        'mobile': profile.mobile,
+        'attending': true,
+        'person_type': 'adult',
+        'breakfast': showBreakfast,
+        'lunch': showLunch,
+        'snacks': showSnacks,
+        'dinner': showDinner,
+        'jain_food': false,
+        'pre_sunset_meal': false,
+        'transport_preference': defaultTransportPref,
+        'transport_option_key': defaultTransportKey,
+      });
+    }
+    for (final fm in familyMembers) {
+      attendees.add({
+        'id': fm.id,
+        'is_self': false,
+        'name': fm.name,
+        'mobile': fm.mobile ?? '',
+        'attending': true,
+        'person_type': 'adult',
+        'breakfast': showBreakfast,
+        'lunch': showLunch,
+        'snacks': showSnacks,
+        'dinner': showDinner,
+        'jain_food': false,
+        'pre_sunset_meal': false,
+        'transport_preference': defaultTransportPref,
+        'transport_option_key': defaultTransportKey,
+      });
+    }
+
+    String note = "";
+    String paymentReference = "";
+    final state = ref.watch(eventsNotifierProvider);
     final bool isAccepting = status == 'accepted';
 
-    return showDialog(
+    return showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: MMPApp.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: Text('RSVP: ${status.toUpperCase()}', style: TextStyle(color: themeColor, fontWeight: FontWeight.bold)),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: 'Note (Optional)',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: themeColor, width: 2),
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: SafeArea(
+                top: false,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.85,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 16),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade300,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                         ),
-                      ),
-                      maxLines: 2,
-                      onChanged: (value) => note = value,
+                        Text(
+                          'RSVP: ${status.toUpperCase()}',
+                          style: const TextStyle(
+                            color: MMPApp.maroon,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (isAccepting) ...[
+                          const Text(
+                            'Attendees',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (attendees.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                'No profile or family members found.',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          else
+                            ...attendees.map((att) {
+                              final isAttending = att['attending'] == true;
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isAttending
+                                        ? MMPApp.maroon.withValues(alpha: 0.4)
+                                        : Colors.grey.shade300,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Checkbox(
+                                          value: isAttending,
+                                          activeColor: MMPApp.maroon,
+                                          onChanged: (val) => setSheetState(
+                                            () => att['attending'] = val ?? false,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${att['name']}${att['is_self'] == true ? ' (Self)' : ''}',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                              if ((att['mobile'] as String)
+                                                  .isNotEmpty)
+                                                Text(
+                                                  att['mobile'],
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: Colors.grey.shade600,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (isAttending) ...[
+                                      const Divider(height: 12),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          if (showBreakfast)
+                                            FilterChip(
+                                              label: const Text('Breakfast',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected: att['breakfast'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['breakfast'] = v),
+                                            ),
+                                          if (showLunch)
+                                            FilterChip(
+                                              label: const Text('Lunch',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected: att['lunch'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['lunch'] = v),
+                                            ),
+                                          if (showSnacks)
+                                            FilterChip(
+                                              label: const Text('Snacks',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected: att['snacks'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['snacks'] = v),
+                                            ),
+                                          if (showDinner)
+                                            FilterChip(
+                                              label: const Text('Dinner',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected: att['dinner'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['dinner'] = v),
+                                            ),
+                                          if (showJain)
+                                            FilterChip(
+                                              label: const Text('Jain Food',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected: att['jain_food'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['jain_food'] = v),
+                                            ),
+                                          if (showPreSunset)
+                                            FilterChip(
+                                              label: const Text('Pre-Sunset',
+                                                  style: TextStyle(fontSize: 11)),
+                                              selected:
+                                                  att['pre_sunset_meal'] == true,
+                                              onSelected: (v) => setSheetState(
+                                                  () => att['pre_sunset_meal'] = v),
+                                            ),
+                                        ],
+                                      ),
+                                      if (showTransport) ...[
+                                        const SizedBox(height: 8),
+                                        DropdownButtonFormField<String>(
+                                          initialValue:
+                                              att['transport_option_key']
+                                                  .toString(),
+                                          decoration: InputDecoration(
+                                            labelText: 'Transport',
+                                            isDense: true,
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                          items: transportOptions.isNotEmpty
+                                              ? transportOptions
+                                                  .map(
+                                                    (opt) =>
+                                                        DropdownMenuItem<String>(
+                                                      value: opt['key']
+                                                          .toString(),
+                                                      child: Text(
+                                                        (opt['label'] ??
+                                                                opt['key'])
+                                                            .toString(),
+                                                        style: const TextStyle(
+                                                            fontSize: 13),
+                                                      ),
+                                                    ),
+                                                  )
+                                                  .toList()
+                                              : const [
+                                                  DropdownMenuItem(
+                                                    value: 'mmlp',
+                                                    child: Text('MMLP'),
+                                                  ),
+                                                  DropdownMenuItem(
+                                                    value: 'self',
+                                                    child: Text('Self'),
+                                                  ),
+                                                ],
+                                          onChanged: (val) {
+                                            if (val == null) return;
+                                            setSheetState(() {
+                                              att['transport_option_key'] = val;
+                                              if (transportOptions.isNotEmpty) {
+                                                final matched = transportOptions
+                                                    .firstWhere(
+                                                  (o) =>
+                                                      o['key'].toString() == val,
+                                                  orElse: () => {},
+                                                );
+                                                att['transport_preference'] =
+                                                    (matched['mode'] ?? val)
+                                                        .toString();
+                                              } else {
+                                                att['transport_preference'] =
+                                                    val;
+                                              }
+                                            });
+                                          },
+                                        ),
+                                      ],
+                                    ],
+                                  ],
+                                ),
+                              );
+                            }),
+                          if (isPaid) ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              decoration: InputDecoration(
+                                labelText: 'Payment Reference (e.g. UTR...)',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: themeColor,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                              onChanged: (value) => paymentReference = value,
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                        ],
+                        TextField(
+                          decoration: InputDecoration(
+                            labelText: 'Notes (Optional)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: MMPApp.maroon, width: 2),
+                            ),
+                          ),
+                          maxLines: 2,
+                          onChanged: (value) => note = value,
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(context),
+                                style: OutlinedButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 13),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Cancel',
+                                  style: TextStyle(color: Colors.grey),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: MMPApp.maroon,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 13),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: state.isSaving
+                                    ? null
+                                    : () {
+                                        if (isAccepting) {
+                                          final Map<String, dynamic> data = {
+                                            "status": status,
+                                            "attendees": attendees,
+                                            if (isPaid)
+                                              "payment_reference":
+                                                  paymentReference.trim(),
+                                            "notes": note.trim(),
+                                          };
+                                          ref
+                                              .read(eventsNotifierProvider
+                                                  .notifier)
+                                              .updateRSVP(eventId, data);
+                                        } else {
+                                          ref
+                                              .read(eventsNotifierProvider
+                                                  .notifier)
+                                              .cancelEventProgramme(
+                                                int.tryParse(eventId) ?? 0,
+                                                note.trim(),
+                                              );
+                                        }
+                                        Navigator.pop(context);
+                                      },
+                                child: state.isSaving
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Submit',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    if (isAccepting) ...[
-                      const SizedBox(height: 20),
-                      const Divider(),
-                      const Text("Number of Guests",
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 10),
-                      _buildCounterRow(
-                        label: "Adults",
-                        value: adultsCount,
-                        onChanged: (val) => setDialogState(() => adultsCount = val!),
-                      ),
-                      _buildCounterRow(
-                        label: "Children",
-                        value: childrenCount,
-                        onChanged: (val) => setDialogState(() => childrenCount = val!),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: themeColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: state.isSaving ? null : () {
-                    final Map<String, dynamic> data = {
-                      "status": status,
-                      "note": note,
-                    };
-                    if (isAccepting) {
-                      data["adults_count"] = adultsCount;
-                      data["children_count"] = childrenCount;
-                    }
-                    ref.read(eventsNotifierProvider.notifier).updateRSVP(eventId, data);
-                    Navigator.pop(context);
-                  },
-                  child: state.isSaving
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text('Submit', style: TextStyle(color: Colors.white)),
-                ),
-              ],
             );
           },
         );
@@ -616,6 +1013,33 @@ class _EventsScreenState extends ConsumerState<EventsScreen>
           style: TextStyle(
             fontSize: 13,
             color: Colors.grey[700],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCardInfoRow(IconData icon, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 15, color: MMPApp.maroon),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey.shade700,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade800,
+            ),
           ),
         ),
       ],

@@ -1,3 +1,5 @@
+import 'package:mmp_official/service/permissions/user_permissions.dart';
+
 class Village {
   final int id;
   final String name;
@@ -18,6 +20,32 @@ class Village {
     return Village(
       id: json['id'] ?? 0,
       name: json['name'] ?? '',
+    );
+  }
+}
+
+class ParentCustomer {
+  final int id;
+  final String name;
+  final String mobile;
+  final int adminCustomerId;
+  final bool isFamilyViewer;
+
+  ParentCustomer({
+    required this.id,
+    required this.name,
+    required this.mobile,
+    required this.adminCustomerId,
+    required this.isFamilyViewer,
+  });
+
+  factory ParentCustomer.fromJson(Map<String, dynamic> json) {
+    return ParentCustomer(
+      id: json['id'] ?? 0,
+      name: (json['name'] ?? '').toString(),
+      mobile: (json['mobile'] ?? '').toString(),
+      adminCustomerId: json['admin_customer_id'] ?? 0,
+      isFamilyViewer: json['is_family_viewer'] == true,
     );
   }
 }
@@ -72,6 +100,11 @@ class Profile {
 
   final String createdAt;
   final String updatedAt;
+  final String? role;
+  final bool isFamilyViewer;
+  final int? membershipId;
+  final ParentCustomer? parentCustomer;
+  final UserPermissions? permissions;
 
   Profile({
     required this.id,
@@ -115,6 +148,11 @@ class Profile {
     this.officeAddress,
     required this.createdAt,
     required this.updatedAt,
+    this.role,
+    this.isFamilyViewer = false,
+    this.membershipId,
+    this.parentCustomer,
+    this.permissions,
   });
 
   Profile copyWith({
@@ -218,6 +256,15 @@ class Profile {
       villageId: json['village_id'],
       villageName: json['village_name'],
       village: json['village'] != null ? Village.fromJson(json['village']) : null,
+      role: json['role']?.toString(),
+      isFamilyViewer: json['is_family_viewer'] == true,
+      membershipId: json['membership_id'],
+      parentCustomer: json['parent_customer'] is Map<String, dynamic>
+          ? ParentCustomer.fromJson(json['parent_customer'] as Map<String, dynamic>)
+          : null,
+      permissions: json['permissions'] is Map<String, dynamic>
+          ? UserPermissions.fromJson(json['permissions'] as Map<String, dynamic>)
+          : null,
       name: json['name'] ?? '',
       image: json['image'],
       backgroundImage: json['background_image'],
